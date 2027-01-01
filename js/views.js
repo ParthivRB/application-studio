@@ -7,7 +7,7 @@ const VIEWS={};
 const route=()=>{const h=location.hash.slice(1)||'today';const m=h.match(/^school-(s\d+)$/);return m?{view:'school',id:m[1]}:{view:VIEWS[h]?h:'today'}};
 function rail(){
   const r=route().view,cur=r==='school'?'schools':r;
-  $('#rail').innerHTML=`<div class="brand">Application<br>Studio</div>`+NAV.filter(([k])=>!(prefs().hide||[]).includes(k)).map(([k,t])=>`<a href="#${k}" class="${MAIN.includes(k)?'':'extra'}" ${k===cur?'aria-current="page"':''}>${svg(k)}<span>${t}</span></a>`).join('')+
+  $('#rail').innerHTML=`<a class="brand" href="#today" aria-label="Application Studio, home"><img src="art/logo.png" alt=""><span>Application<br>Studio</span></a>`+NAV.filter(([k])=>!(prefs().hide||[]).includes(k)).map(([k,t])=>`<a href="#${k}" class="${MAIN.includes(k)?'':'extra'}" ${k===cur?'aria-current="page"':''}>${svg(k)}<span>${t}</span></a>`).join('')+
   `<button class="nav more" data-act="more" aria-label="More sections">${svg('more')}<span>More</span></button><div class="gap"></div><button class="nav quiet search" data-act="theme" title="Switch light or dark">Light / dark</button><div class="sync" id="sync"></div>`;
   paintSync();
 }

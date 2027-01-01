@@ -247,3 +247,13 @@ a[target=_blank]:not(.btn){font-weight:500;background:color-mix(in srgb,var(--ac
 :root[data-nav=top] .filters{top:88px}
 :root[data-nav=bottom] #toast{bottom:96px}
 }
+
+/* logo */
+#rail a.brand,#rail a.brand:hover{display:flex;align-items:center;gap:10px;background:none;padding:0 6px 16px;font:600 1.18rem/1.08 Newsreader,serif}
+#rail a.brand img{width:42px;height:42px;flex:none}
+@media(min-width:861px){
+:root[data-nav=rail] #rail a.brand{padding:0 0 12px;justify-content:center}
+:root[data-nav=top] #rail a.brand,:root[data-nav=bottom] #rail a.brand{display:flex;flex:none;flex-direction:row;padding:0 10px 0 4px}
+:root[data-nav=top] #rail a.brand span,:root[data-nav=bottom] #rail a.brand span{display:none}
+}
+@media(max-width:860px){#rail a.brand{display:none!important}}
