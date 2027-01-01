@@ -16,8 +16,9 @@ const STATUSES=['Researching','Shortlisted','Primary submitted','Secondary recei
 /* ---------- storage: this browser only, like any static site. Back up from Profile. ---------- */
 const Store={
   docs:new Map(), KEY:'studio.v1', ok:true, changed:[],
-  get:id=>{const v=Store.docs.get(id);return v&&v.type!=='_gone'?v:undefined},
-  all(type){return [...this.docs].filter(([,v])=>v.type===type).map(([id,v])=>({...v,id}))},
+  fresh:v=>v.type==='exp'&&v.periods?.length?{...v,hoursDone:hoursOf(v)}:v,   // ranged hours grow with the calendar
+  get:id=>{const v=Store.docs.get(id);return v&&v.type!=='_gone'?Store.fresh(v):undefined},
+  all(type){return [...this.docs].filter(([,v])=>v.type===type).map(([id,v])=>({...Store.fresh(v),id}))},
   load(){
     try{this.docs=new Map(Object.entries(JSON.parse(localStorage.getItem(this.KEY)||'{}')))}
     catch(e){this.ok=false}   // unreadable data is left untouched, never overwritten
@@ -107,28 +108,77 @@ function toast(msg,undo){
   if(undo){const b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{undo();t.textContent='';render()};t.append(b)}
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.textContent='',undo?7000:3500);
 }
-/* generic add/edit dialog. fields: [key,label,type,options] */
+/* hours from date ranges: weekly average times the weeks gone by, plus other hours and logged sessions */
+const periodHours=q=>{const to=q.to&&q.to<day()?q.to:day();return q.from&&+q.hpw>0&&q.from<=to?Math.round(((asDate(to)-asDate(q.from))/864e5+1)/7*+q.hpw):0};
+const hoursOf=e=>Math.round(((+e.base||0)+e.periods.reduce((a,q)=>a+periodHours(q),0)+(e.log||[]).reduce((a,l)=>a+(+l.h||0),0))*100)/100;
+
+/* generic add/edit dialog. fields: [key,label,type,options]. type 'head' starts a section. */
 function form(title,fields,values,onSave,onDelete){
   const d=$('#dlg');
   const input=([k,l,t='text',o])=>{
-    const v=values[k]??'';
-    const inner=t==='area'?`<textarea name="${k}" rows="4">${esc(v)}</textarea>`
+    if(t==='head')return `<h3 class="sec">${esc(l)}</h3>`;
+    if(t==='hours')return hoursBlock(values);
+    const v=values[k]??'',wide=t==='area'||t==='wide'||k==='title';
+    if(t==='check')return `<label class="sw"><span>${esc(l)}</span><input type="checkbox" role="switch" name="${k}" ${v?'checked':''}></label>`;
+    const inner=t==='area'?`<textarea name="${k}" rows="3" ${o?`data-max="${o}"`:''}>${esc(v)}</textarea>`
       :t==='select'?`<select name="${k}">${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`
-      :t==='check'?`<input type="checkbox" name="${k}" ${v?'checked':''}>`
       :`<input name="${k}" type="${t}" value="${esc(v)}" ${t==='number'?'step="any"':''}>`;
-    return `<label class="f ${t==='area'||t==='wide'?'wide':''}">${esc(l)}${inner}</label>`;
+    return `<label class="f ${wide?'wide':''}"><span class="lab">${esc(l)}${o&&t==='area'?'<em></em>':''}</span>${inner}</label>`;
   };
-  d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><div class="form">${fields.map(input).join('')}</div>
-    <div class="row between"><span>${onDelete?'<button type="button" class="quiet danger" data-del>Delete</button>':''}</span>
-    <span class="row"><button type="button" data-x>Cancel</button><button class="primary">Save</button></span></div></form>`;
-  $('[data-x]',d).onclick=()=>d.close();
+  d.innerHTML=`<form method="dialog" class="sheet"><header><h2>${esc(title)}</h2><button type="button" class="quiet" data-x aria-label="Close">✕</button></header>
+    <div class="form">${fields.map(input).join('')}</div>
+    <footer><span>${onDelete?'<button type="button" class="quiet danger" data-del>Delete</button>':''}</span>
+    <span class="row"><button type="button" data-x>Cancel</button><button class="primary">Save</button></span></footer></form>`;
+  $$('[data-x]',d).forEach(b=>b.onclick=()=>d.close());
   if(onDelete)$('[data-del]',d).onclick=()=>{d.close();onDelete();render()};
-  $('form',d).onsubmit=e=>{
+  const f=$('form',d),grow=t=>{t.style.height='auto';t.style.height=Math.min(320,t.scrollHeight+2)+'px'};
+  const count=t=>{const em=t.closest('label').querySelector('em');if(em){em.textContent=`${t.value.length} of ${(+t.dataset.max).toLocaleString()}`;em.classList.toggle('over-limit',t.value.length>+t.dataset.max)}};
+  const hours=fields.some(x=>x[2]==='hours')&&wireHours(f,values);
+  f.addEventListener('input',e=>{if(e.target.matches('textarea')){grow(e.target);if(e.target.dataset.max)count(e.target)}});
+  f.onsubmit=e=>{
     e.preventDefault();const out={...values};
-    for(const [k,,t] of fields){const el=d.querySelector(`[name="${k}"]`);out[k]=t==='check'?el.checked:el.value}
+    for(const [k,,t] of fields){const el=t!=='head'&&t!=='hours'&&d.querySelector(`[name="${k}"]`);if(el)out[k]=t==='check'?el.checked:el.value}
+    if(hours)hours.read(out);
     d.close();onSave(out);render();
   };
   d.showModal();
+  $$('textarea',d).forEach(t=>{grow(t);if(t.dataset.max)count(t)});
+  f.querySelector('.form').scrollTop=0;
+}
+const periodRow=(q={})=>`<div class="period"><label class="f"><span class="lab">From</span><input type="date" data-p="from" value="${esc(q.from||'')}"></label><label class="f"><span class="lab">To (blank = now)</span><input type="date" data-p="to" value="${esc(q.to||'')}"></label><label class="f"><span class="lab">Hours a week</span><input type="number" step="any" min="0" data-p="hpw" value="${esc(q.hpw||'')}"></label><b data-out></b><button type="button" class="quiet" data-rm aria-label="Remove this range">✕</button></div>`;
+function hoursBlock(v){
+  const range=!!v.periods?.length;
+  return `<div class="hours wide"><div class="seg" role="group" aria-label="How to count hours"><button type="button" data-mode="total" aria-pressed="${!range}">Type a total</button><button type="button" data-mode="range" aria-pressed="${range}">Date range and weekly average</button></div>
+    <div data-pane="total" class="pair" ${range?'hidden':''}><label class="f"><span class="lab">Hours completed</span><input type="number" step="any" name="hoursDone" value="${esc(v.hoursDone??'')}"></label><label class="f"><span class="lab">Hours a week from now</span><input type="number" step="any" name="hoursPerWeek" value="${esc(v.hoursPerWeek??'')}"></label></div>
+    <div data-pane="range" ${range?'':'hidden'}><div class="periods">${(range?v.periods:[{from:v.start||'',to:v.end||'',hpw:v.hoursPerWeek||''}]).map(periodRow).join('')}</div>
+      <button type="button" class="quiet" data-add>+ Add another range</button>
+      <label class="f other"><span class="lab">Other hours, outside these ranges</span><input type="number" step="any" name="base" value="${esc(v.base??'')}"></label>
+      <p class="sum" aria-live="polite"></p></div></div>`;
+}
+function wireHours(f,v){
+  const box=$('.hours',f);let range=!!v.periods?.length;
+  const logged=(v.log||[]).reduce((a,l)=>a+(+l.h||0),0);
+  const rows=()=>$$('.period',box).map(r=>({el:r,from:$('[data-p=from]',r).value,to:$('[data-p=to]',r).value,hpw:$('[data-p=hpw]',r).value}));
+  const total=()=>{
+    let sum=0;for(const q of rows()){const h=periodHours(q);sum+=h;$('[data-out]',q.el).textContent=h?h.toLocaleString()+' h':''}
+    const base=+$('[name=base]',box).value||0,all=Math.round((sum+base+logged)*100)/100;
+    $('.sum',box).innerHTML=`<b>${all.toLocaleString()} hours</b> so far${logged?`, including ${logged.toLocaleString()} from logged sessions`:''}. ${rows().some(q=>!q.to)?'This keeps counting each week.':''}`;
+  };
+  box.addEventListener('click',e=>{
+    const m=e.target.closest('[data-mode]');
+    if(m){range=m.dataset.mode==='range';$$('[data-mode]',box).forEach(b=>b.setAttribute('aria-pressed',b===m));$$('[data-pane]',box).forEach(p=>p.hidden=p.dataset.pane!==m.dataset.mode);total();return}
+    if(e.target.closest('[data-add]')){$('.periods',box).insertAdjacentHTML('beforeend',periodRow());return}
+    if(e.target.closest('[data-rm]')){e.target.closest('.period').remove();total()}
+  });
+  box.addEventListener('input',total);total();
+  return {read(out){
+    const periods=range?rows().filter(q=>q.from&&+q.hpw>0).map(({from,to,hpw})=>({from,to,hpw:+hpw})):[];
+    if(periods.length){
+      const open=periods.find(q=>!q.to||q.to>=day());
+      Object.assign(out,{periods,base:$('[name=base]',box).value,hoursPerWeek:open?open.hpw:'',ongoing:!!open||out.ongoing});
+      out.start||=periods.map(q=>q.from).sort()[0];out.hoursDone=hoursOf(out);
+    }else Object.assign(out,{periods:[],base:'',hoursDone:$('[name=hoursDone]',box).value,hoursPerWeek:$('[name=hoursPerWeek]',box).value});
+  }};
 }
 /* add/edit/delete for a simple record type */
 function editRecord(type,title,fields,id,defaults={}){

@@ -99,7 +99,11 @@ VIEWS.tracker=()=>{
 };
 
 /* ---------- experiences ---------- */
-const EXP_FIELDS=[['title','Experience name'],['cat','Category','select',CATS],['org','Organization'],['role','Your title'],['start','Start date','date'],['end','End date (blank if ongoing)','date'],['ongoing','Still doing this','check'],['hoursDone','Hours completed','number'],['hoursPerWeek','Hours per week from now','number'],['supervisor','Supervisor or contact'],['contact','Contact email or phone'],['include','Include on AMCAS','check'],['mme','Most meaningful','check'],['desc','Description (AMCAS)','area'],['mmeText','Most meaningful remarks','area'],['outputs','Publications, posters, presentations','area'],['wins','Accomplishments and stories worth remembering','area'],['people','Other contacts, one per line: Name, email','area'],['nocount','Do not count these hours','check']];
+const EXP_FIELDS=[['_a','The activity','head'],['title','Experience name','wide'],['cat','Category','select',CATS],['role','Your title'],['org','Organization','wide'],
+  ['_b','When and how much','head'],['start','Start date','date'],['end','End date','date'],['ongoing','Still doing this','check'],['hours','Hours','hours'],
+  ['_c','Contact','head'],['supervisor','Supervisor or contact'],['contact','Contact email or phone'],['people','Other contacts, one per line: Name, email','area'],
+  ['_d','On your application','head'],['include','Include on AMCAS','check'],['mme','Most meaningful','check'],['nocount','Leave out of hour totals','check'],
+  ['_e','Writing and notes','head'],['desc','Description (AMCAS)','area',LIMITS.activity],['mmeText','Most meaningful remarks','area',LIMITS.mme],['outputs','Publications, posters, presentations','area'],['wins','Accomplishments and stories worth remembering','area']];
 function amcasExport(){
   saveFile('amcas-work-and-activities.txt',acts().map((e,i)=>`${i+1}. ${e.title}${e.mme?'  [Most meaningful]':''}\nType: ${e.cat}\nOrganization: ${e.org||''}\nContact: ${e.supervisor||''} ${e.contact||''}\nDates: ${e.start||''} to ${e.end||'present'}\nHours: ${e.hoursDone||0} completed\n\n${e.desc||''}\n${e.mme?'\nMost meaningful:\n'+(e.mmeText||''):''}`).join('\n\n----------\n\n'));
 }

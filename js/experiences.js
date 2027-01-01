@@ -94,12 +94,49 @@ function records(){
   <p><small>${hrs(h.all.done)} counted hours so far, ${hrs(h.all.proj)} projected if your weekly hours continue to your submit date.</small></p></section>`;
 }
 
+/* AAMC Premed Competencies: names from the AAMC page, descriptions paraphrased. What counts is your call. */
+const COMP_URL='https://students-residents.aamc.org/real-stories-demonstrating-premed-competencies/premed-competencies-entering-medical-students';
+const R='Research',V='Nonclinical volunteering',C='Clinical volunteering',E='Clinical employment',T='Teaching and tutoring',L='Leadership',S='Shadowing';
+const COMPS=[['Professional',[
+  ['Commitment to Learning and Growth','Sets goals, reflects on mistakes and acts on feedback.',[R,T]],
+  ['Empathy and Compassion','Understands what others feel and wants to relieve their distress.',[C,E,V]],
+  ['Ethical Responsibility to Self and Others','Acts with honesty and integrity, and resists pressure to do otherwise.',[E,C,R]],
+  ['Interpersonal Skills','Reads social cues, manages own emotions and treats people with respect.',[C,E,V,T]],
+  ['Oral Communication','Speaks clearly, listens well and adjusts when communication breaks down.',[T,C,V]],
+  ['Reliability and Dependability','Takes responsibility and finishes obligations well and on time.',[E,R,V,C]],
+  ['Resilience and Adaptability','Persists through stress or uncertainty, adapts and asks for help.',[E,V,R]],
+  ['Self-Awareness','Examines own assumptions and is willing to change thinking.',[C,T,S]],
+  ['Service Orientation','Commits to something larger than oneself and serves community needs.',[V,C,E]],
+  ['Teamwork and Collaboration','Works toward shared goals, leading or following as needed.',[E,R,L,T,V]],
+  ['Understanding Others','Respects differences in background and is curious about other views.',[C,V,S]]]],
+ ['Science',[
+  ['Human Behavior','Applies knowledge of people and social systems to questions of health.',[C,E,S]],
+  ['Living Systems','Applies natural science from molecules to organs.',[R,T]]]],
+ ['Thinking and reasoning',[
+  ['Critical Thinking','Uses logic to weigh solutions and conclusions.',[R,E,T]],
+  ['Quantitative Reasoning','Uses mathematics to describe or explain natural phenomena.',[R]],
+  ['Scientific Inquiry','Forms questions and hypotheses and tests how knowledge is validated.',[R]],
+  ['Written Communication','Conveys information effectively in writing.',[R]]]]];
+const compId=n=>'comp_'+n.toLowerCase().replace(/[^a-z]+/g,'_');
+const compRec=n=>{const c=Store.get(compId(n))||{},ids=(c.acts||[]).filter(id=>Store.get(id));return {acts:ids,note:c.note||'',met:!!(ids.length||c.note?.trim())}};
+function competencies(){
+  const ex=exps(),all=COMPS.flatMap(g=>g[1]),met=all.filter(c=>compRec(c[0]).met).length;
+  const card=([n,desc,cats])=>{
+    const r=compRec(n),mine=r.acts.map(id=>Store.get(id)),maybe=ex.filter(e=>!r.acts.includes(e.id)&&!e.nocount&&cats.includes(e.cat)).slice(0,3);
+    return `<article class="comp${r.met?' met':''}"><div class="row between"><h3>${n}</h3><span class="tag ${r.met?'good':'unpublished'}">${r.met?'✓ Covered':'Open'}</span></div><p><small>${desc}</small></p>
+      <div class="chips">${mine.map((e,i)=>`<button data-act="comp" data-n="${n}" data-id="${r.acts[i]}" aria-pressed="true" title="Remove">${esc(e.title)} ✕</button>`).join('')}${maybe.map(e=>`<button class="maybe" data-act="comp" data-n="${n}" data-id="${e.id}" aria-pressed="false" title="Might fit. Press to count it.">+ ${esc(e.title)}</button>`).join('')}</div>
+      ${r.note?`<p class="pre">${esc(r.note)}</p>`:''}<button class="quiet" data-act="compnote" data-n="${n}">${r.note?'Edit evidence':'Add a story or other evidence'}</button></article>`};
+  return `<section class="panel" style="margin-bottom:16px"><div class="row between"><h2>${met} of ${all.length} covered</h2><small>${link(COMP_URL,'AAMC competencies')}</small></div>${bar(100*met/all.length)}
+    <p><small>You decide what counts: press a dashed suggestion only if you have a real example. AAMC does not score these, and suggestions come from the activity’s category alone. Coursework can go in as evidence.</small></p></section>
+    ${COMPS.map(([g,l])=>`<h2 class="comphead">${g} <small>${l.filter(c=>compRec(c[0]).met).length} of ${l.length}</small></h2><div class="comps">${l.map(card).join('')}</div>`).join('')}`;
+}
+
 VIEWS.hours=()=>{
   const ex=exps(),h=hourTotals(),inc=ex.filter(e=>e.include).length,mme=ex.filter(e=>e.mme).length;
   return plate('What you’ve done.',`${hrs(h.all.done)} hours completed. ${inc} of 15 AMCAS slots filled, ${mme} of 3 most meaningful.`,'skeleton',{ink:true,field:'var(--butter)',strip:'var(--slate)',imgStyle:'height:155%;right:26%;top:-10%',actions:`<button class="primary" data-act="add" data-type="exp">Add experience</button><button data-act="session">Log a session</button><button data-act="amcas">Export AMCAS summaries</button>`})+
   (inc>15||mme>3?'<p class="note">AMCAS allows 15 experiences and 3 most meaningful. Trim the extras.</p>':'')+
-  `<div class="row chips tabs">${[['overview','Overview'],['spans','Timeline'],['log','Session log'],['people','People'],['records','All records']].map(([k,t])=>`<button data-act="xtab" data-v="${k}" aria-pressed="${XTAB===k}">${t}</button>`).join('')}</div>`+
-  ({overview,spans,log:logbook,people,records}[XTAB])();
+  `<div class="row chips tabs">${[['overview','Overview'],['spans','Timeline'],['log','Session log'],['comps','Competencies'],['people','People'],['records','All records']].map(([k,t])=>`<button data-act="xtab" data-v="${k}" aria-pressed="${XTAB===k}">${t}</button>`).join('')}</div>`+
+  ({overview,spans,log:logbook,comps:competencies,people,records}[XTAB])();
 };
 
 /* one dialog for adding, editing and removing a dated session; hours stay in step */
@@ -119,6 +156,8 @@ function sessionForm(id,i){
 const EXP_ACT={
   xtab:b=>{XTAB=b.dataset.v;render()},
   xact:b=>{XACT=b.dataset.v;render()},
+  comp:b=>{const {n,id}=b.dataset,r=compRec(n);Store.patch(compId(n),{acts:r.acts.includes(id)?r.acts.filter(x=>x!==id):[...r.acts,id]},{type:'comp'});render()},
+  compnote:b=>{const n=b.dataset.n;form(n,[['note','A moment that shows it, or a course','area']],{note:compRec(n).note},o=>Store.patch(compId(n),{note:o.note},{type:'comp'}))},
   session:b=>sessionForm(b.dataset.id,b.dataset.i!=null?+b.dataset.i:null),
   asletter:b=>{Store.set(uid('letter'),{type:'letter',title:b.dataset.name,email:b.dataset.email,kind:'Other',status:'Planned',due:'2027-06-01'});toast('Added to Letters.');render()}
 };
