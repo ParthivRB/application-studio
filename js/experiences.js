@@ -142,7 +142,7 @@ function quickLog(){
   const field=(k,t,type,extra='')=>`<label class="f q-${k}"><span class="lab">${t}</span><input id="q_${k}" data-ql="${k}" type="${type}" value="${esc(QL[k]||(k==='at'?day():''))}" ${extra}></label>`;
   return `<section class="panel qlog"><h2>Log hours</h2><form id="qlog">
     <label class="f q-act"><span class="lab">Activity</span><select id="q_act" data-ql="act">${list.map(e=>`<option value="${e.id}" ${e.id===QL.act?'selected':''}>${esc(e.title)}</option>`).join('')}<option value="new" ${QL.act==='new'?'selected':''}>+ New experience…</option></select></label>
-    ${field('at','Date','date','required')}${field('h','Hours','number','step="any" min="0.25" required placeholder="0"')}${field('what','Note (no patient names)','text','placeholder="Optional"')}
+    ${field('at','Date','date','required')}${field('h','Hours','number','step="any" min="0.25" required placeholder="0"')}${field('what','Note','text','placeholder="Optional"')}
     <button class="primary">Log</button>
     ${QL.act==='new'?`${field('title','Name of the new experience','text','required')}<label class="f q-cat"><span class="lab">Category</span><select id="q_cat" data-ql="cat">${CATS.map(c=>`<option ${c===QL.cat?'selected':''}>${c}</option>`).join('')}</select></label>`:''}</form>
     ${cur?`<p><small>${esc(cur.title)}: <b>${hrs(+cur.hoursDone||0)} hours</b> so far.${cur.periods?.length?' Its weekly average already counts, so log only extra time.':''}</small></p>`:''}
@@ -182,7 +182,7 @@ function sessionForm(id,i){
   const ex=exps();if(!ex.length){toast('Add an experience first.');return}
   const names=ex.map(e=>e.title),cur=i!=null?Store.get(id).log[i]:null;
   const change=(eid,fn)=>{const e=Store.get(eid),log=[...(e.log||[])],delta=fn(log);Store.patch(eid,{log,hoursDone:Math.max(0,Math.round(((+e.hoursDone||0)+delta)*100)/100)})};
-  form(cur?'Edit session':'Log a session',[['act','Activity','select',names],['at','Date','date'],['h','Hours','number'],['what','What you did or saw (no patient names)','wide'],['who','Who you were with'],['email','Their email']],
+  form(cur?'Edit session':'Log a session',[['act','Activity','select',names],['at','Date','date'],['h','Hours','number'],['what','What you did or saw','wide'],['who','Who you were with'],['email','Their email']],
     {act:Store.get(id)?.title||names[0],at:day(),h:'',what:'',who:'',email:'',...cur},
     v=>{
       const n=+v.h,to=ex.find(e=>e.title===v.act).id,entry={at:v.at,h:n,what:v.what,who:v.who,email:v.email};
