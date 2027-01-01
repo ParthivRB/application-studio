@@ -11,7 +11,7 @@ const firstDate=e=>[e.start,...(e.log||[]).map(l=>l.at)].filter(Boolean).sort()[
 function overview(){
   const all=exps(),counted=all.filter(e=>!e.nocount),off=all.filter(e=>e.nocount),certs=Store.all('file').filter(f=>f.kind==='Certification');
   const groups=GROUPS_X.map(([t,cats])=>{const l=counted.filter(e=>cats.includes(e.cat)).sort((a,b)=>(+b.hoursDone||0)-(+a.hoursDone||0));return {t,l,total:sum(l)}});
-  const row=(e,max)=>`<li><button class="xrow" data-act="edit" data-type="exp" data-id="${e.id}"><span class="xname">${esc(e.title)}<small>${esc(e.org||'')}</small></span><span class="xbar"><i style="width:${100*(+e.hoursDone||0)/max}%"></i></span><b>${+e.hoursDone?hrs(+e.hoursDone):'<small>add hours</small>'}</b></button></li>`;
+  const row=(e,max)=>`<li><button class="xrow" data-act="edit" data-type="exp" data-id="${e.id}"><span class="xname">${esc(e.title)}<small>${esc(e.org||'')}</small></span><span class="xbar"><i style="width:${100*(+e.hoursDone||0)/max}%"></i></span><b>${+e.hoursDone?hrs(+e.hoursDone):'<small>add hours</small>'}</b></button><button class="logbtn" data-act="qpick" data-id="${e.id}" aria-label="Log hours for ${esc(e.title)}">+ Log</button></li>`;
   return `<div class="tiles">${groups.map(g=>`<div class="tile"><b>${g.total?hrs(g.total):'—'}</b><span>${g.t}</span><small>${g.l.length} ${g.l.length===1?'activity':'activities'}${g.l.length&&!g.total?', no hours yet':''}</small></div>`).join('')}</div>
   ${groups.filter(g=>g.l.length).map(g=>`<section class="panel xgroup"><div class="row between"><h2>${g.t}</h2><small>${g.total?hrs(g.total)+' hours':'no hours logged'}</small></div><ul>${g.l.map(e=>row(e,Math.max(1,...g.l.map(x=>+x.hoursDone||0)))).join('')}</ul></section>`).join('')||'<section class="panel"><h2>Nothing yet</h2><p>Add your first activity and it shows here.</p></section>'}
   <div class="cols">${certs.length?`<section class="panel s7"><h2>Certifications</h2><div class="chips" style="margin-top:12px">${certs.map(c=>`<button data-act="edit" data-type="file" data-id="${c.id}">${esc(c.title)}</button>`).join('')}</div></section>`:''}
@@ -131,10 +131,48 @@ function competencies(){
     ${COMPS.map(([g,l])=>`<h2 class="comphead">${g} <small>${l.filter(c=>compRec(c[0]).met).length} of ${l.length}</small></h2><div class="comps">${l.map(card).join('')}</div>`).join('')}`;
 }
 
+/* quick log: pick, date, hours, enter */
+let QL={act:'',at:'',h:'',what:'',title:'',cat:''};
+const round2=n=>Math.round(n*100)/100;
+function quickLog(){
+  const ex=exps(),used=id=>sessions().find(s=>s.e.id===id)?.at||'';
+  const list=ex.filter(e=>!e.nocount).sort((a,b)=>used(b.id).localeCompare(used(a.id))||a.title.localeCompare(b.title));
+  if(QL.act!=='new'&&!list.some(e=>e.id===QL.act))QL.act=list[0]?.id||'new';
+  const cur=list.find(e=>e.id===QL.act),recent=sessions().filter(s=>s.at).slice(0,4);
+  const field=(k,t,type,extra='')=>`<label class="f q-${k}"><span class="lab">${t}</span><input id="q_${k}" data-ql="${k}" type="${type}" value="${esc(QL[k]||(k==='at'?day():''))}" ${extra}></label>`;
+  return `<section class="panel qlog"><h2>Log hours</h2><form id="qlog">
+    <label class="f q-act"><span class="lab">Activity</span><select id="q_act" data-ql="act">${list.map(e=>`<option value="${e.id}" ${e.id===QL.act?'selected':''}>${esc(e.title)}</option>`).join('')}<option value="new" ${QL.act==='new'?'selected':''}>+ New experience…</option></select></label>
+    ${field('at','Date','date','required')}${field('h','Hours','number','step="any" min="0.25" required placeholder="0"')}${field('what','Note (no patient names)','text','placeholder="Optional"')}
+    <button class="primary">Log</button>
+    ${QL.act==='new'?`${field('title','Name of the new experience','text','required')}<label class="f q-cat"><span class="lab">Category</span><select id="q_cat" data-ql="cat">${CATS.map(c=>`<option ${c===QL.cat?'selected':''}>${c}</option>`).join('')}</select></label>`:''}</form>
+    ${cur?`<p><small>${esc(cur.title)}: <b>${hrs(+cur.hoursDone||0)} hours</b> so far.${cur.periods?.length?' Its weekly average already counts, so log only extra time.':''}</small></p>`:''}
+    ${recent.length?`<ul class="recent">${recent.map(s=>`<li><span>${fmt(s.at,{month:'short',day:'numeric'})}</span><b>${esc(s.e.title)}</b><small>${esc(s.what||'')}</small><b>${hrs(s.h)} h</b><button class="quiet" data-act="session" data-id="${s.e.id}" data-i="${s.i}">Edit</button></li>`).join('')}</ul>`:''}</section>`;
+}
+document.addEventListener('input',e=>{const k=e.target.dataset?.ql;if(!k)return;QL[k]=e.target.value;if(k==='act'){render();$('#q_h')?.focus()}});
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='qlog')return;e.preventDefault();
+  const v=Object.fromEntries($$('[data-ql]',e.target).map(el=>[el.dataset.ql,el.value.trim()])),n=+v.h;
+  if(!(n>0)){toast('Enter the hours as a number above zero.');return}
+  const entry={at:v.at||day(),h:n,what:v.what,who:'',email:''};
+  let id=v.act,undo,title;
+  if(id==='new'){
+    id=uid('exp');title=v.title;
+    Store.set(id,{type:'exp',title,cat:v.cat,include:acts().length<15,start:entry.at,ongoing:true,hoursDone:n,log:[entry]});
+    undo=()=>Store.remove(id);
+  }else{
+    const old=Store.get(id);title=old.title;
+    Store.patch(id,{log:[...(old.log||[]),entry],hoursDone:round2((+old.hoursDone||0)+n)});
+    undo=()=>Store.set(id,old);
+  }
+  QL={act:id,at:v.at,h:'',what:'',title:'',cat:''};
+  render();toast(`Added ${hrs(n)} h to ${title}.`,undo);$('#q_h')?.focus();
+});
+
 VIEWS.hours=()=>{
   const ex=exps(),h=hourTotals(),inc=ex.filter(e=>e.include).length,mme=ex.filter(e=>e.mme).length;
   return plate('What you’ve done.',`${hrs(h.all.done)} hours completed. ${inc} of 15 AMCAS slots filled, ${mme} of 3 most meaningful.`,'skeleton',{ink:true,field:'var(--butter)',strip:'var(--slate)',imgStyle:'height:155%;right:26%;top:-10%',actions:`<button class="primary" data-act="add" data-type="exp">Add experience</button><button data-act="session">Log a session</button><button data-act="amcas">Export AMCAS summaries</button>`})+
   (inc>15||mme>3?'<p class="note">AMCAS allows 15 experiences and 3 most meaningful. Trim the extras.</p>':'')+
+  quickLog()+
   `<div class="row chips tabs">${[['overview','Overview'],['spans','Timeline'],['log','Session log'],['comps','Competencies'],['people','People'],['records','All records']].map(([k,t])=>`<button data-act="xtab" data-v="${k}" aria-pressed="${XTAB===k}">${t}</button>`).join('')}</div>`+
   ({overview,spans,log:logbook,comps:competencies,people,records}[XTAB])();
 };
@@ -155,6 +193,7 @@ function sessionForm(id,i){
 }
 const EXP_ACT={
   xtab:b=>{XTAB=b.dataset.v;render()},
+  qpick:b=>{QL.act=b.dataset.id;render();$('.qlog').scrollIntoView({behavior:'smooth',block:'start'});$('#q_h').focus({preventScroll:true})},
   xact:b=>{XACT=b.dataset.v;render()},
   comp:b=>{const {n,id}=b.dataset,r=compRec(n);Store.patch(compId(n),{acts:r.acts.includes(id)?r.acts.filter(x=>x!==id):[...r.acts,id]},{type:'comp'});render()},
   compnote:b=>{const n=b.dataset.n;form(n,[['note','A moment that shows it, or a course','area']],{note:compRec(n).note},o=>Store.patch(compId(n),{note:o.note},{type:'comp'}))},
