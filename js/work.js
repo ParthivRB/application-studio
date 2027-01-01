@@ -7,7 +7,7 @@ const words=t=>(t.trim().match(/\S+/g)||[]).length;
 /* ---------- totals ---------- */
 function hourTotals(){
   const out={all:{done:0,proj:0},clinical:{done:0,proj:0},by:Object.fromEntries(CATS.map(c=>[c,{done:0,proj:0}]))};
-  Store.all('exp').forEach(e=>{
+  Store.all('exp').filter(e=>!e.nocount).forEach(e=>{
     const done=+e.hoursDone||0, end=e.end&&until(e.end)>0?e.end:e.ongoing?profile().submitTarget:null;
     const more=end&&+e.hoursPerWeek?Math.max(0,Math.round(until(end)/7*+e.hoursPerWeek)):0;
     [out.all,out.by[e.cat]||out.all,...(/^Clinical/.test(e.cat)?[out.clinical]:[])].forEach((t,i,a)=>{if(i&&a[i]===out.all)return;t.done+=done;t.proj+=done+more});
@@ -99,15 +99,7 @@ VIEWS.tracker=()=>{
 };
 
 /* ---------- experiences ---------- */
-const EXP_FIELDS=[['title','Experience name'],['cat','Category','select',CATS],['org','Organization'],['role','Your title'],['start','Start date','date'],['end','End date (blank if ongoing)','date'],['ongoing','Still doing this','check'],['hoursDone','Hours completed','number'],['hoursPerWeek','Hours per week from now','number'],['supervisor','Supervisor or contact'],['contact','Contact email or phone'],['include','Include on AMCAS','check'],['mme','Most meaningful','check'],['desc','Description (AMCAS)','area'],['mmeText','Most meaningful remarks','area'],['outputs','Publications, posters, presentations','area'],['wins','Accomplishments and stories worth remembering','area']];
-VIEWS.hours=()=>{
-  const ex=Store.all('exp'),h=hourTotals(),max=Math.max(1,...CATS.map(c=>h.by[c].proj));
-  const inc=ex.filter(e=>e.include).length,mme=ex.filter(e=>e.mme).length;
-  return plate('What you’ve done.',`${h.all.done.toLocaleString()} hours completed, ${h.all.proj.toLocaleString()} projected. ${inc} of 15 AMCAS slots filled, ${mme} of 3 most meaningful.`,'skeleton',{ink:true,field:'var(--butter)',strip:'var(--slate)',imgStyle:'height:155%;right:26%;top:-10%',actions:`<button class="primary" data-act="add" data-type="exp">Add experience</button><button data-act="amcas">Export AMCAS summaries</button>`})+
-  (inc>15||mme>3?'<p class="note">AMCAS allows 15 experiences and 3 most meaningful. Trim the extras.</p>':'')+
-  `<div class="cols"><section class="panel s5"><h2>Hours by category</h2>${CATS.map(c=>`<div style="margin-top:13px"><div class="row between"><span>${c}</span><small>${h.by[c].done} done · ${h.by[c].proj} projected</small></div>${bar(100*h.by[c].done/max,100*(h.by[c].proj-h.by[c].done)/max)}</div>`).join('')}<p><small>Projected adds your weekly hours up to the end date, or to your submit target if ongoing.</small></p></section>
-  <section class="panel s7"><h2>Records</h2><ul class="list">${ex.sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(e=>`<li><div class="grow"><b>${esc(e.title)}</b> ${e.mme?'<span class="tag warn">Most meaningful</span>':''}<br><small>${esc(e.cat)}${e.org?' · '+esc(e.org):''} · ${+e.hoursDone?e.hoursDone+' hours':'hours not logged'}${e.start?' · since '+fmt(e.start,{month:'short',year:'numeric'}):''}</small></div><button data-act="loghours" data-id="${e.id}">Log hours</button><button class="quiet" data-act="edit" data-type="exp" data-id="${e.id}">Edit</button></li>`).join('')||'<li>No experiences yet. Add your research, EMT, hospice, shadowing and teaching work.</li>'}</ul></section></div>`;
-};
+const EXP_FIELDS=[['title','Experience name'],['cat','Category','select',CATS],['org','Organization'],['role','Your title'],['start','Start date','date'],['end','End date (blank if ongoing)','date'],['ongoing','Still doing this','check'],['hoursDone','Hours completed','number'],['hoursPerWeek','Hours per week from now','number'],['supervisor','Supervisor or contact'],['contact','Contact email or phone'],['include','Include on AMCAS','check'],['mme','Most meaningful','check'],['desc','Description (AMCAS)','area'],['mmeText','Most meaningful remarks','area'],['outputs','Publications, posters, presentations','area'],['wins','Accomplishments and stories worth remembering','area'],['people','Other contacts, one per line: Name, email','area'],['nocount','Do not count these hours','check']];
 function amcasExport(){
   saveFile('amcas-work-and-activities.txt',acts().map((e,i)=>`${i+1}. ${e.title}${e.mme?'  [Most meaningful]':''}\nType: ${e.cat}\nOrganization: ${e.org||''}\nContact: ${e.supervisor||''} ${e.contact||''}\nDates: ${e.start||''} to ${e.end||'present'}\nHours: ${e.hoursDone||0} completed\n\n${e.desc||''}\n${e.mme?'\nMost meaningful:\n'+(e.mmeText||''):''}`).join('\n\n----------\n\n'));
 }

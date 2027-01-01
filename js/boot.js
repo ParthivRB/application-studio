@@ -17,6 +17,7 @@ function softRender(){if(document.activeElement?.matches('input,textarea'))stale
 const ACT={
   ...ESSAY_ACT,
   ...CHART_ACT,
+  ...EXP_ACT,
   ltab:b=>{LISTTAB=b.dataset.v;render()},
   more:()=>$('#rail').classList.toggle('open'),
   theme:()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;setPrefs({theme:dark?'light':'dark'});render()},
@@ -47,7 +48,6 @@ const ACT={
   add:b=>open(b.dataset.type),
   edit:b=>open(b.dataset.type,b.dataset.id),
   q:b=>{Store.set(uid('prep'),{type:'prep',title:b.dataset.q,note:''});render()},
-  loghours:b=>{const id=b.dataset.id,e=Store.get(id);form(`Log hours: ${e.title}`,[['h','Hours to add','number']],{h:''},o=>{const n=+o.h;if(!n)return;Store.patch(id,{hoursDone:Math.max(0,(+e.hoursDone||0)+n),log:[...(e.log||[]),{at:day(),h:n}]});toast(`Added ${n} hours.`,()=>Store.set(id,e))})},
   secdate:b=>{const id=b.dataset.id,r=rec(id);form(`Secondary dates: ${label(BY[id])}`,[['received','Received','date'],['secDue','Due','date']],{received:r.received||'',secDue:r.secDue||''},o=>setRec(id,o))},
   trk:b=>{TRK=b.dataset.v;render()},
   tlg:b=>{TL.group=b.dataset.g;render()},
