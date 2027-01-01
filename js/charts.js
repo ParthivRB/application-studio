@@ -109,7 +109,7 @@ function schoolCharts(s){
   ${s.a1?panel('who','s5',hundred(s))+panel('narrow','s7',narrowing(s))+panel('crowd','s12',crowd(s)):'<section class="panel s12"><h2>Who enrolls</h2><p>AAMC’s 2025-26 table has no row for this program.</p></section>'}
   ${panel('band','s12',grid())}</div>`;
 }
-const listPlot=()=>`<section class="panel" style="margin-top:18px;--you:${YOU[chartPrefs().you]}"><h2>Where you sit</h2>${statsPlot(null)}</section>`;
+const listPlot=()=>`<section class="panel" style="--you:${YOU[chartPrefs().you]}"><h2>Where you sit</h2>${statsPlot(null)}</section>`;
 
 const CHART_ACT={
   copt:b=>{const {k,v}=b.dataset;setChart({[k]:k==='avg'?!!v:v});render()},

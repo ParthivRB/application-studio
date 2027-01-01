@@ -17,6 +17,7 @@ function softRender(){if(document.activeElement?.matches('input,textarea'))stale
 const ACT={
   ...ESSAY_ACT,
   ...CHART_ACT,
+  ltab:b=>{LISTTAB=b.dataset.v;render()},
   more:()=>$('#rail').classList.toggle('open'),
   theme:()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;setPrefs({theme:dark?'light':'dark'});render()},
   pref:b=>{setPrefs({[b.dataset.k]:b.dataset.v});render()},
