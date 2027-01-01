@@ -90,73 +90,13 @@ VIEWS.tracker=()=>{
   const tracked=SCHOOLS.filter(s=>rec(s.id).list||rec(s.id).status).map(s=>({s,r:rec(s.id),st:rec(s.id).status||'Shortlisted'}));
   const inbox=tracked.filter(x=>['Secondary received','Secondary in progress'].includes(x.st)).sort((a,b)=>dueDate(a.r).localeCompare(dueDate(b.r)));
   const head=plate('Where each one stands.',`${tracked.length} schools tracked. ${inbox.length} secondar${inbox.length===1?'y':'ies'} waiting on you.`,'heartplate',{ink:true,field:'var(--sage)',strip:'var(--butter)',imgStyle:'width:70%;left:22%;top:-40%'})+
-  `<div class="row chips" style="margin-bottom:14px">${[['board','Board'],['table','Table'],['inbox',`Secondary inbox (${inbox.length})`]].map(([k,t])=>`<button data-act="trk" data-v="${k}" aria-pressed="${TRK===k}">${t}</button>`).join('')}</div>`;
+  `<div class="row chips" style="margin-bottom:14px">${[['board','Board'],['table','Table'],['inbox',`Secondary inbox (${inbox.length})`],['flow','Your cycle']].map(([k,t])=>`<button data-act="trk" data-v="${k}" aria-pressed="${TRK===k}">${t}</button>`).join('')}</div>`;
+  if(TRK==='flow')return head+cycleFlow();
   if(!tracked.length)return head+'<section class="panel"><h2>Nothing tracked yet</h2><p>Add schools to your list and they appear here.</p><a class="btn primary" href="#list">Build your list</a></section>';
   if(TRK==='inbox')return head+`<section class="panel">${inbox.length?`<ul class="list">${inbox.map(({s,r,st})=>`<li><div class="when"><b>${until(dueDate(r))}</b><span>days left</span></div><div class="grow"><a href="#school-${s.id}"><b>${esc(label(s))}</b></a><br><small>Received ${fmt(r.received)} · ${r.secDue?'due':'14-day target'} ${fmt(dueDate(r))}</small></div><button class="quiet" data-act="secdate" data-id="${s.id}">Set dates</button>${statusSelect(s,st)}</li>`).join('')}</ul>`:'<p>No secondaries waiting. Mark a school “Secondary received” and it lands here, soonest first.</p>'}</section>`;
   if(TRK==='table')return head+`<section class="panel"><div class="scroll"><table><thead><tr><th>School</th><th>Status</th><th>Last change</th><th>Secondary due</th><th>Notes</th></tr></thead><tbody>${tracked.map(({s,r,st})=>`<tr><td><a href="#school-${s.id}"><b>${esc(label(s))}</b></a></td><td>${statusSelect(s,st)}</td><td>${r.history?.length?fmt(r.history.at(-1).at):'—'}</td><td><button class="quiet" data-act="secdate" data-id="${s.id}">${r.secDue?fmt(r.secDue):'Set'}</button></td><td><small>${esc((r.notes||'').slice(0,90))}</small></td></tr>`).join('')}</tbody></table></div></section>`;
   return head+`<div class="board">${STATUSES.map(col=>{const items=tracked.filter(x=>x.st===col);return `<div class="col" data-col="${col}"><h3>${col}<small>${items.length}</small></h3>${items.map(({s,r,st})=>`<div class="card" draggable="true" data-card="${s.id}"><a href="#school-${s.id}"><b>${esc(label(s))}</b></a><br><small>${esc(s.city)}, ${s.st}</small>${statusSelect(s,st)}</div>`).join('')}</div>`}).join('')}</div>`;
 };
-
-/* ---------- essay studio ---------- */
-const THEMES={'Why this school':/why|mission|our (school|program)|interest in|at (our|the)/i,'Diversity and community':/divers|communit|background|different from|upbringing|identity/i,'Challenge and resilience':/challeng|adversit|obstacle|difficult|setback|fail/i,'Research':/research|scholarly|investigat/i,'Health equity and service':/equity|inequit|underserved|disparit|service|conditions of their life/i,'Gap year and timeline':/gap|growth year|since (college|graduation|submitting)|this year/i,'Teamwork and leadership':/team|leader|collaborat/i,'Asking for help and feedback':/help|feedback|mistake/i,'Anything else':/additional|anything else|further information|concerning/i};
-const tagPrompt=t=>Object.entries(THEMES).filter(([,r])=>r.test(t)).map(([k])=>k);
-const COMMON=[['Why this school','What draws you to our program, and what would you contribute?'],['Diversity and community','What in your background will add to our community?'],['Challenge and resilience','Describe a challenge you faced and what you learned.'],['Gap year and timeline','What will you be doing between submitting and matriculating?'],['Health equity and service','Describe your experience with an underserved community.'],['Anything else','Is there anything else we should know?']];
-const KINDS=['Personal statement','Secondary','Other statement'];
-let ESS={sel:null,tab:'write'};
-function newEssay(part){
-  const id=uid('essay');
-  Store.set(id,{type:'essay',kind:'Secondary',title:'Untitled',sid:'',prompt:'',text:'',limit:'',unit:'characters',themes:[],status:'Drafting',versions:[],...part});
-  ESS={sel:id,tab:'write'};return id;
-}
-function limitFrom(text){const m=String(text).replace(/,/g,'').match(/(\d+)\s*(word|char)/i);return m?{limit:+m[1],unit:m[2].toLowerCase()==='word'?'words':'characters'}:{}}
-/* what the editor is writing: an essay, or an activity description held on the experience itself */
-function target(){
-  const [id,field='text']=(ESS.sel||'').split(':'),d=Store.get(id);
-  if(!d)return null;
-  if(d.type==='exp')return {id,field,d,text:d[field]||'',limit:field==='mmeText'?LIMITS.mme:LIMITS.activity,unit:'characters',title:d.title+(field==='mmeText'?' (most meaningful)':'')};
-  return {id,field:'text',d,text:d.text||'',limit:+d.limit||0,unit:d.unit||'characters',title:d.title};
-}
-const countLine=t=>{const c=t.text.length,w=words(t.text),used=t.unit==='words'?w:c;
-  return `<span>${c.toLocaleString()} characters · ${w.toLocaleString()} words</span><span class="${t.limit&&used>t.limit?'over-limit':''}">${t.limit?(used>t.limit?`${used-t.limit} ${t.unit} over the ${t.limit} limit`:`${(t.limit-used).toLocaleString()} ${t.unit} left of ${t.limit.toLocaleString()}`):'No limit set'}</span>`};
-function overlap(){
-  const es=Store.all('essay').filter(e=>e.sid),L=listed();
-  const prompts=[...es.map(e=>({sid:e.sid,themes:e.themes||[],done:e.status==='Final'})),...L.flatMap(s=>(s.prompts||[]).filter(q=>!es.some(e=>e.prompt===q.text)).map(q=>({sid:s.id,themes:tagPrompt(q.text),done:false})))];
-  const rows=Object.keys(THEMES).map(t=>{const hit=prompts.filter(p=>p.themes.includes(t));return {t,hit,schools:[...new Set(hit.map(p=>BY[p.sid]&&label(BY[p.sid])))]}}).filter(r=>r.hit.length).sort((a,b)=>b.hit.length-a.hit.length);
-  return `<section class="panel"><h2>Overlapping prompts</h2><p class="soft">Write one strong core answer per theme, then rewrite it for each school. Themes are matched by keywords, so check each one.</p>
-  ${rows.length?`<div class="scroll"><table><thead><tr><th>Theme</th><th>Prompts</th><th>Finished</th><th>Schools</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${r.t}</b></td><td>${r.hit.length}</td><td>${r.hit.filter(p=>p.done).length}</td><td><small>${esc(r.schools.join(', '))}</small></td><td><button data-act="core" data-t="${r.t}">Write core answer</button></td></tr>`).join('')}</tbody></table></div>`:'<p>No prompts yet. Add schools with published prompts to your list, or paste prompts in from a school page.</p>'}
-  <h3 style="margin-top:24px">Common themes worth pre-writing</h3><p><small>These are typical secondary themes, not any particular school’s wording.</small></p><ul class="list">${COMMON.map(([t,q],i)=>`<li><div class="grow"><b>${t}</b><br><small>${q}</small></div><button data-act="common" data-i="${i}">Start a draft</button></li>`).join('')}</ul></section>`;
-}
-VIEWS.essays=()=>{
-  const es=Store.all('essay').sort((a,b)=>(a.kind!=='Personal statement')-(b.kind!=='Personal statement')||a.title.localeCompare(b.title));
-  const ex=Store.all('exp'),t=target();
-  const btn=(sel,title,sub)=>`<button data-act="open" data-sel="${sel}" aria-pressed="${ESS.tab==='write'&&ESS.sel===sel}">${esc(title)}<br><small style="color:inherit;opacity:.75">${esc(sub)}</small></button>`;
-  const head=plate('Say it well once.','Your personal statement, activity descriptions and every secondary, with live counts and saved versions.','brain',{field:'var(--slate)',strip:'var(--sage)',imgStyle:'width:72%;right:4%;top:8%',actions:`<button class="primary" data-act="newessay">New draft</button>${es.some(e=>e.kind==='Personal statement')?'':'<button data-act="newps">Start personal statement</button>'}<button data-act="overlap" aria-pressed="${ESS.tab==='overlap'}">Prompt overlap</button>`});
-  const side=`<aside class="drafts">${es.map(e=>btn(e.id,e.title,`${e.sid&&BY[e.sid]?label(BY[e.sid])+' · ':''}${e.status}`)).join('')||'<p class="soft">No drafts yet.</p>'}
-    <h3 style="margin:18px 0 8px">Work and activities</h3>${ex.map(e=>btn(e.id+':desc',e.title,`${(e.desc||'').length} of ${LIMITS.activity}`)+(e.mme?btn(e.id+':mmeText','↳ Most meaningful',`${(e.mmeText||'').length} of ${LIMITS.mme}`):'')).join('')||'<p class="soft">Add experiences to draft their descriptions here.</p>'}</aside>`;
-  if(ESS.tab==='overlap')return head+`<div class="studio" style="grid-template-columns:270px minmax(0,1fr)">${side}${overlap()}</div>`;
-  if(!t)return head+`<div class="studio">${side}<div class="paperpad"><h2>Pick a draft, or start one</h2><p class="soft">Everything saves as you type.</p></div><aside></aside></div>`;
-  const e=t.d,isEssay=e.type==='essay';
-  const themes=isEssay?e.themes||[]:[];
-  const related=themes.length?es.filter(o=>o.id!==t.id&&o.text&&(o.themes||[]).some(x=>themes.includes(x))):[];
-  const meta=isEssay?`<div class="panel"><label class="f">Status<select data-ef="status">${['Idea','Drafting','Revising','Final'].map(x=>`<option ${x===e.status?'selected':''}>${x}</option>`).join('')}</select></label>
-    <label class="f" style="margin-top:10px">Kind<select data-ef="kind">${KINDS.map(x=>`<option ${x===e.kind?'selected':''}>${x}</option>`).join('')}</select></label>
-    <label class="f" style="margin-top:10px">School<select data-ef="sid"><option value="">None</option>${listed().concat(e.sid&&!rec(e.sid).list?[BY[e.sid]]:[]).map(s=>`<option value="${s.id}" ${s.id===e.sid?'selected':''}>${esc(label(s))}</option>`).join('')}</select></label>
-    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><label class="f">Limit<input type="number" data-ef="limit" id="lim" value="${esc(e.limit)}"></label><label class="f">Unit<select data-ef="unit">${['characters','words'].map(x=>`<option ${x===e.unit?'selected':''}>${x}</option>`).join('')}</select></label></div>
-    <label class="f" style="margin-top:10px">Prompt<textarea rows="4" data-ef="prompt" id="prompt">${esc(e.prompt)}</textarea></label>
-    <p><small>Themes</small></p><div class="chips">${Object.keys(THEMES).map(x=>`<button data-act="theme-tag" data-t="${x}" aria-pressed="${themes.includes(x)}">${x}</button>`).join('')}</div></div>`
-    :`<div class="panel"><h3>${t.field==='mmeText'?'Most meaningful':'Activity description'}</h3><p><small>${t.field==='mmeText'?'1,325 characters, per the AAMC Work and Activities page.':'700 characters is the commonly cited limit; it was not on the AAMC pages checked, so confirm it in AMCAS.'} Say what you did, what changed, and what you learned.</small></p></div>`;
-  return head+`<div class="studio">${side}<div><div class="paperpad">${isEssay?`<input class="title" data-ef="title" id="etitle" value="${esc(e.title)}" aria-label="Title">`:`<h2>${esc(t.title)}</h2>`}${isEssay&&e.prompt?`<p class="soft">${esc(e.prompt)}</p>`:''}<textarea id="editor" aria-label="Draft text" placeholder="Start writing." spellcheck="true">${esc(t.text)}</textarea></div><div class="meter glass" id="meter">${countLine(t)}</div></div>
-  <aside style="display:grid;gap:14px">${meta}
-    <div class="panel"><div class="row between"><h3>Versions</h3><button data-act="version">Save version</button></div><ul class="list">${(e.versions||[]).filter(v=>v.field===t.field).slice().reverse().map(v=>`<li><div class="grow"><small>${new Date(v.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${v.text.length} chars</small><br><small>${esc(v.text.slice(0,70))}…</small></div><button class="quiet" data-act="restore" data-at="${v.at}">Restore</button></li>`).join('')||'<li><small>A version is kept each time you return to edit a draft, and whenever you press Save version.</small></li>'}</ul></div>
-    ${related.length?`<div class="panel tint-butter"><h3>Reuse material</h3><ul class="list">${related.slice(0,4).map(o=>`<li><div class="grow"><b>${esc(o.title)}</b><br><small>${esc(o.text.slice(0,90))}…</small></div><button class="quiet" data-act="reuse" data-id="${o.id}">Append</button></li>`).join('')}</ul></div>`:''}
-    ${isEssay?`<div><button class="quiet danger" data-act="delessay">Delete draft</button></div>`:''}</aside></div>`;
-};
-function snapshot(t){
-  if(!t.text.trim())return false;
-  const v=t.d.versions||[];
-  if(v.filter(x=>x.field===t.field).at(-1)?.text===t.text)return false;
-  Store.patch(t.id,{versions:[...v,{at:Date.now(),field:t.field,text:t.text}].slice(-30)});return true;
-}
 
 /* ---------- experiences ---------- */
 const EXP_FIELDS=[['title','Experience name'],['cat','Category','select',CATS],['org','Organization'],['role','Your title'],['start','Start date','date'],['end','End date (blank if ongoing)','date'],['ongoing','Still doing this','check'],['hoursDone','Hours completed','number'],['hoursPerWeek','Hours per week from now','number'],['supervisor','Supervisor or contact'],['contact','Contact email or phone'],['include','Include on AMCAS','check'],['mme','Most meaningful','check'],['desc','Description (AMCAS)','area'],['mmeText','Most meaningful remarks','area'],['outputs','Publications, posters, presentations','area'],['wins','Accomplishments and stories worth remembering','area']];
@@ -169,7 +109,7 @@ VIEWS.hours=()=>{
   <section class="panel s7"><h2>Records</h2><ul class="list">${ex.sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)).map(e=>`<li><div class="grow"><b>${esc(e.title)}</b> ${e.mme?'<span class="tag warn">Most meaningful</span>':''}<br><small>${esc(e.cat)}${e.org?' · '+esc(e.org):''} · ${+e.hoursDone?e.hoursDone+' hours':'hours not logged'}${e.start?' · since '+fmt(e.start,{month:'short',year:'numeric'}):''}</small></div><button data-act="loghours" data-id="${e.id}">Log hours</button><button class="quiet" data-act="edit" data-type="exp" data-id="${e.id}">Edit</button></li>`).join('')||'<li>No experiences yet. Add your research, EMT, hospice, shadowing and teaching work.</li>'}</ul></section></div>`;
 };
 function amcasExport(){
-  saveFile('amcas-work-and-activities.txt',Store.all('exp').filter(e=>e.include).map((e,i)=>`${i+1}. ${e.title}${e.mme?'  [Most meaningful]':''}\nType: ${e.cat}\nOrganization: ${e.org||''}\nContact: ${e.supervisor||''} ${e.contact||''}\nDates: ${e.start||''} to ${e.end||'present'}\nHours: ${e.hoursDone||0} completed\n\n${e.desc||''}\n${e.mme?'\nMost meaningful:\n'+(e.mmeText||''):''}`).join('\n\n----------\n\n'));
+  saveFile('amcas-work-and-activities.txt',acts().map((e,i)=>`${i+1}. ${e.title}${e.mme?'  [Most meaningful]':''}\nType: ${e.cat}\nOrganization: ${e.org||''}\nContact: ${e.supervisor||''} ${e.contact||''}\nDates: ${e.start||''} to ${e.end||'present'}\nHours: ${e.hoursDone||0} completed\n\n${e.desc||''}\n${e.mme?'\nMost meaningful:\n'+(e.mmeText||''):''}`).join('\n\n----------\n\n'));
 }
 
 /* ---------- simple record pages ---------- */

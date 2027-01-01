@@ -1,5 +1,5 @@
 'use strict';
-let lastHash=null,typing=false,stale=false;
+let lastHash=null,stale=false;
 function render(){
   const r=route(),y=scrollY,same=lastHash===location.hash;
   const a=document.activeElement,id=a?.id,pos=a?.selectionStart;
@@ -15,6 +15,8 @@ function render(){
 function softRender(){if(document.activeElement?.matches('input,textarea'))stale=true;else render()}
 
 const ACT={
+  ...ESSAY_ACT,
+  ...CHART_ACT,
   more:()=>$('#rail').classList.toggle('open'),
   theme:()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;setPrefs({theme:dark?'light':'dark'});render()},
   pref:b=>{setPrefs({[b.dataset.k]:b.dataset.v});render()},
@@ -24,7 +26,6 @@ const ACT={
   step:b=>{setStatus(b.dataset.id,b.dataset.st);render()},
   addstep:b=>{const id=b.dataset.id;form('Add a step',[['t','What needs doing','wide']],{t:''},o=>{if(o.t.trim())setRec(id,{extra:[...(rec(id).extra||[]),{t:o.t.trim(),done:false}]})})},
   delstep:b=>{const id=b.dataset.id,l=rec(id).extra;setRec(id,{extra:l.filter((_,i)=>i!=b.dataset.i)});toast('Step removed.',()=>setRec(id,{extra:l}));render()},
-  goessay:b=>{ESS={sel:b.dataset.id,tab:'write'};location.hash='essays'},
   mock:mockQuestion,
   fav:b=>{setRec(b.dataset.id,{fav:!rec(b.dataset.id).fav});render()},
   addlist:b=>{const id=b.dataset.id,r=rec(id);if(r.list){setRec(id,{list:false,status:''});CMP.delete(id);toast('Removed from your list.',()=>setRec(id,{list:true,status:r.status}))}else setRec(id,{list:true,status:r.status||'Shortlisted',history:[...(r.history||[]),{at:day(),status:'Shortlisted'}]});render()},
@@ -42,19 +43,6 @@ const ACT={
   record:b=>{const id=b.dataset.id;form('Record a value you checked',[['k','Which fact','select',Object.values(FIELDS)],['v','What the page says','area'],['u','Page address (https)','wide']],{k:Object.values(FIELDS)[0]},o=>{
     if(!o.v.trim()||!safeUrl(o.u)){toast('Add the value and an https source address.');return}
     const k=Object.keys(FIELDS).find(x=>FIELDS[x]===o.k);setRec(id,{custom:{...(rec(id).custom||{}),[k]:{v:o.v,u:o.u,at:day()}}})})},
-  draft:b=>{const s=BY[b.dataset.id],q=s.prompts[+b.dataset.i];newEssay({title:`${label(s)} secondary ${+b.dataset.i+1}`,sid:s.id,prompt:q.text,themes:tagPrompt(q.text),...limitFrom(q.limit)});location.hash='essays'},
-  newprompt:b=>{const id=b.dataset.id;form('Add a secondary prompt',[['prompt','Prompt, as the school words it','area'],['limit','Limit','number'],['unit','Unit','select',['characters','words']]],{unit:'characters'},o=>{if(!o.prompt.trim())return;newEssay({...o,title:`${label(BY[id])} secondary`,sid:id,themes:tagPrompt(o.prompt)});location.hash='essays'})},
-  newessay:()=>{newEssay();render()},
-  newps:()=>{newEssay({kind:'Personal statement',title:'AMCAS personal statement',limit:LIMITS.ps});render()},
-  open:b=>{ESS={sel:b.dataset.sel,tab:'write'};typing=false;render()},
-  overlap:()=>{ESS.tab=ESS.tab==='overlap'?'write':'overlap';render()},
-  core:b=>{newEssay({title:`Core answer: ${b.dataset.t}`,kind:'Other statement',themes:[b.dataset.t]});render()},
-  common:b=>{const [t,q]=COMMON[+b.dataset.i];newEssay({title:`Core answer: ${t}`,kind:'Other statement',prompt:q,themes:[t]});render()},
-  'theme-tag':b=>{const t=target(),x=b.dataset.t,l=t.d.themes||[];Store.patch(t.id,{themes:l.includes(x)?l.filter(y=>y!==x):[...l,x]});render()},
-  version:()=>{toast(snapshot(target())?'Version saved.':'No change since the last version.');render()},
-  restore:b=>{const t=target(),v=t.d.versions.find(x=>x.at==b.dataset.at);snapshot(t);Store.patch(t.id,{[t.field]:v.text});toast('Restored. The text you replaced is in versions.');render()},
-  reuse:b=>{const t=target(),o=Store.get(b.dataset.id);snapshot(t);Store.patch(t.id,{text:(t.text?t.text+'\n\n':'')+o.text});render()},
-  delessay:()=>{const id=ESS.sel,keep={...Store.get(id)};Store.remove(id);ESS.sel=null;toast('Draft deleted.',()=>Store.set(id,keep));render()},
   add:b=>open(b.dataset.type),
   edit:b=>open(b.dataset.type,b.dataset.id),
   q:b=>{Store.set(uid('prep'),{type:'prep',title:b.dataset.q,note:''});render()},
@@ -70,11 +58,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 document.addEventListener('input',e=>{
   const el=e.target,d=el.dataset;
   if(el.id==='q'){F.q=el.value;F.n=40;$('#atlas').innerHTML=atlasTable()}
-  else if(el.id==='editor'){
-    const t=target();
-    if(!typing){typing=true;snapshot(t)}   // keep the text as it was before this editing session
-    Store.patch(t.id,{[t.field]:el.value});$('#meter').innerHTML=countLine(target());
-  }
+  else if(el.id==='editor')writeDraft(el.value);
   else if(d.ef&&!el.matches('select')){Store.patch(ESS.sel,{[d.ef]:el.value});if(d.ef==='limit')$('#meter').innerHTML=countLine(target())}
   else if(d.note)setRec(d.note,{notes:el.value});
   else if(d.sf)setRec(d.id,{[d.sf]:el.value});
@@ -97,7 +81,7 @@ let dragging=null;
 document.addEventListener('dragstart',e=>{dragging=e.target.closest?.('[data-card]')?.dataset.card;if(dragging)e.dataTransfer.setData('text/plain',dragging)});
 document.addEventListener('dragover',e=>{const c=e.target.closest?.('[data-col]');if(c&&dragging){e.preventDefault();$$('.col.over').forEach(x=>x.classList.remove('over'));c.classList.add('over')}});
 document.addEventListener('drop',e=>{const c=e.target.closest?.('[data-col]');if(c&&dragging){e.preventDefault();setStatus(dragging,c.dataset.col);dragging=null;render()}});
-addEventListener('hashchange',()=>{typing=false;$('#rail').classList.remove('open');render()});
+addEventListener('hashchange',()=>{session.key='';$('#rail').classList.remove('open');render()});
 
 (async()=>{
   try{
